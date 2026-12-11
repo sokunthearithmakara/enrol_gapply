@@ -62,9 +62,11 @@ final class get_application_test extends \advanced_testcase {
      * @return array
      */
     private function call(int $applicationid): array {
+        $result = get_application::execute($applicationid);
+
         return external_api::clean_returnvalue(
             get_application::execute_returns(),
-            get_application::execute($applicationid)
+            $result
         );
     }
 

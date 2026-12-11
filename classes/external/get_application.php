@@ -18,7 +18,7 @@ namespace enrol_gapply\external;
 
 defined('MOODLE_INTERNAL') || die();
 
-require_once($CFG->libdir . '/externallib.php');
+require_once(__DIR__ . '/../local/external_compat.php');
 
 use context_course;
 use external_api;

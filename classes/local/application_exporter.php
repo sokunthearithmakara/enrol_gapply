@@ -16,6 +16,10 @@
 
 namespace enrol_gapply\local;
 
+defined('MOODLE_INTERNAL') || die();
+
+require_once(__DIR__ . '/external_compat.php');
+
 use context;
 use external_files;
 use external_format_value;
