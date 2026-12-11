@@ -31,7 +31,8 @@ if (!class_exists('core_external\\external_api') && !class_exists('external_api'
     require_once($CFG->libdir . '/externallib.php');
 }
 
-foreach ([
+foreach (
+    [
     'external_api' => 'core_external\\external_api',
     'external_files' => 'core_external\\external_files',
     'external_format_value' => 'core_external\\external_format_value',
@@ -41,7 +42,8 @@ foreach ([
     'external_util' => 'core_external\\util',
     'external_value' => 'core_external\\external_value',
     'external_warnings' => 'core_external\\external_warnings',
-] as $legacyclass => $namespacedclass) {
+    ] as $legacyclass => $namespacedclass
+) {
     if (!class_exists($legacyclass) && class_exists($namespacedclass)) {
         class_alias($namespacedclass, $legacyclass);
     }

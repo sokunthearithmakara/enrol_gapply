@@ -192,7 +192,7 @@ class application_exporter {
             ];
 
             if ($details) {
-                [$item['applytext'], $item['applytextformat']] = util::format_text(
+                [$item['applytext'], $item['applytextformat']] = self::format_text(
                     $record->applytext ?? '',
                     $record->format ?? FORMAT_HTML,
                     $context
@@ -204,7 +204,7 @@ class application_exporter {
                     get_course($record->courseid),
                     null
                 ));
-                [$item['outcomemessage'], $item['outcomemessageformat']] = util::format_text(
+                [$item['outcomemessage'], $item['outcomemessageformat']] = self::format_text(
                     $outcomemessage,
                     FORMAT_PLAIN,
                     $context
@@ -214,5 +214,21 @@ class application_exporter {
             $result[] = $item;
         }
         return $result;
+    }
+
+    /**
+     * Format text for an external API response across supported Moodle versions.
+     *
+     * @param string $text Text to format.
+     * @param int $format Moodle text format.
+     * @param context $context Context for the text.
+     * @return array Formatted text and its format.
+     */
+    private static function format_text(string $text, int $format, context $context): array {
+        if (method_exists(util::class, 'format_text')) {
+            return util::format_text($text, $format, $context);
+        }
+
+        return \external_format_text($text, $format, $context);
     }
 }

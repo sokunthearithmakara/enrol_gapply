@@ -8,7 +8,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:13
+        image: postgres:${{ matrix.postgres-version }}
         env:
           POSTGRES_USER: 'postgres'
           POSTGRES_HOST_AUTH_METHOD: 'trust'
@@ -17,7 +17,7 @@ jobs:
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 3
 
       mariadb:
-        image: mariadb:10
+        image: mariadb:${{ matrix.mariadb-version }}
         env:
           MYSQL_USER: 'root'
           MYSQL_ALLOW_EMPTY_PASSWORD: 'true'
@@ -36,51 +36,93 @@ jobs:
             runchecks: 'all'
             moodle-branch: 'MOODLE_401_STABLE'
             database: 'pgsql'
+            postgres-version: '13'
+            mariadb-version: '10.6'
           - php: '7.4'
             moodle-branch: 'MOODLE_401_STABLE'
             database: 'mariadb'
+            postgres-version: '13'
+            mariadb-version: '10.6'
           - php: '8.2'
             moodle-branch: 'MOODLE_402_STABLE'
             database: 'mariadb'
+            postgres-version: '13'
+            mariadb-version: '10.6'
           - php: '8.0'
             moodle-branch: 'MOODLE_402_STABLE'
             database: 'pgsql'
+            postgres-version: '13'
+            mariadb-version: '10.6'
           - php: '8.2'
             moodle-branch: 'MOODLE_403_STABLE'
             database: 'pgsql'
+            postgres-version: '13'
+            mariadb-version: '10.6'
           - php: '8.0'
             moodle-branch: 'MOODLE_403_STABLE'
             database: 'mariadb'
+            postgres-version: '13'
+            mariadb-version: '10.6'
           - php: '8.3'
             moodle-branch: 'MOODLE_404_STABLE'
             database: 'mariadb'
+            postgres-version: '13'
+            mariadb-version: '10.6'
           - php: '8.1'
             moodle-branch: 'MOODLE_404_STABLE'
             database: 'pgsql'
+            postgres-version: '13'
+            mariadb-version: '10.6'
           - php: '8.3'
             moodle-branch: 'MOODLE_405_STABLE'
             database: 'mariadb'
+            postgres-version: '13'
+            mariadb-version: '10.6'
           - php: '8.1'
             moodle-branch: 'MOODLE_405_STABLE'
             database: 'pgsql'
-          - php: '8.1'
+            postgres-version: '13'
+            mariadb-version: '10.6'
+          - php: '8.2'
             moodle-branch: 'MOODLE_500_STABLE'
             database: 'pgsql'
-          - php: '8.3'
+            postgres-version: '14'
+            mariadb-version: '10.11'
+          - php: '8.4'
             moodle-branch: 'MOODLE_500_STABLE'
             database: 'mariadb'
-          - php: '8.1'
+            postgres-version: '14'
+            mariadb-version: '10.11'
+          - php: '8.2'
             moodle-branch: 'MOODLE_501_STABLE'
             database: 'pgsql'
-          - php: '8.3'
+            postgres-version: '15'
+            mariadb-version: '10.11'
+          - php: '8.4'
             moodle-branch: 'MOODLE_501_STABLE'
             database: 'mariadb'
-          - php: '8.1'
-            moodle-branch: 'MOODLE_502_STABLE'
-            database: 'pgsql'
+            postgres-version: '15'
+            mariadb-version: '10.11'
           - php: '8.3'
             moodle-branch: 'MOODLE_502_STABLE'
+            database: 'pgsql'
+            postgres-version: '16'
+            mariadb-version: '10.11'
+          - php: '8.4'
+            moodle-branch: 'MOODLE_502_STABLE'
             database: 'mariadb'
+            postgres-version: '16'
+            mariadb-version: '10.11'
+          - php: '8.3'
+            moodle-branch: 'MOODLE_503_STABLE'
+            database: 'pgsql'
+            postgres-version: '17'
+            mariadb-version: '11'
+          - php: '8.4'
+            moodle-branch: 'MOODLE_503_STABLE'
+            database: 'mariadb'
+            postgres-version: '17'
+            mariadb-version: '11'
     steps:
       - name: Check out repository code
         uses: actions/checkout@v4
@@ -114,36 +156,36 @@ jobs:
           # MOODLE_APP: 'true'
 
       - name: PHP Lint
-        if: ${{ always() }}
+        if: ${{ always() && matrix.runchecks == 'all' }}
         run: moodle-plugin-ci phplint
 
       - name: PHP Mess Detector
         continue-on-error: true # This step will show errors but will not fail
-        if: ${{ always() }}
+        if: ${{ always() && matrix.runchecks == 'all' }}
         run: moodle-plugin-ci phpmd
 
       - name: Moodle Code Checker
-        if: ${{ always() }}
+        if: ${{ always() && matrix.runchecks == 'all' }}
         run: moodle-plugin-ci phpcs --max-warnings 0
 
       - name: Moodle PHPDoc Checker
-        if: ${{ always() }}
+        if: ${{ always() && matrix.runchecks == 'all' }}
         run: moodle-plugin-ci phpdoc --max-warnings 0
 
       - name: Validating
-        if: ${{ always() }}
+        if: ${{ always() && matrix.runchecks == 'all' }}
         run: moodle-plugin-ci validate
 
       - name: Check upgrade savepoints
-        if: ${{ always() }}
+        if: ${{ always() && matrix.runchecks == 'all' }}
         run: moodle-plugin-ci savepoints
 
       - name: Mustache Lint
-        if: ${{ always() }}
+        if: ${{ always() && matrix.runchecks == 'all' }}
         run: moodle-plugin-ci mustache
 
       - name: Grunt
-        if: ${{ always() }}
+        if: ${{ always() && matrix.runchecks == 'all' }}
         run: moodle-plugin-ci grunt
 
       - name: PHPUnit tests
@@ -152,5 +194,5 @@ jobs:
 
       - name: Behat features
         id: behat
-        if: ${{ always() }}
+        if: ${{ always() && matrix.runchecks == 'all' }}
         run: moodle-plugin-ci behat --profile chrome

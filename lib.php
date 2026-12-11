@@ -806,8 +806,8 @@ class enrol_gapply_plugin extends enrol_plugin {
     public function send_notification(stdClass $user, $userfrom, $msg = null) {
         global $DB;
 
-        // message_send() needs a complete user record on older Moodle versions.
-        if (!isset($user->email)) {
+        // Message_send() needs a complete user record on older Moodle versions.
+        if (!isset($user->auth) || !isset($user->suspended) || !isset($user->deleted) || !isset($user->emailstop)) {
             $user = $DB->get_record('user', ['id' => $user->id], '*', MUST_EXIST);
         }
 
