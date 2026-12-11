@@ -130,6 +130,8 @@ class external extends external_api {
                           AND g.instance = ?";
                 $records = $DB->get_records_sql($sql, array_merge($inparams, [$instance->id], $userfields->params));
 
+                // Notifications and events are held until the commit, so nobody hears of a change that failed.
+                $transaction = $DB->start_delegated_transaction();
                 foreach ($records as $record) {
                     $enrol->enrol_user($instance, $record->userid, $params['roleid'], $params['start'], $params['end']);
 
@@ -144,8 +146,8 @@ class external extends external_api {
                         'id' => $record->userid,
                         'lang' => $record->lang,
                     ];
-                    foreach ($userfields->mappings as $field => $alias) {
-                        $user->$field = $record->$alias;
+                    foreach (array_keys($userfields->mappings) as $field) {
+                        $user->$field = $record->{'u' . $field};
                     }
 
                     $message = new stdClass();
@@ -187,12 +189,20 @@ class external extends external_api {
                 $SESSION->lang = $currentlang;
 
                 $message = trim($params['message']);
+                $now = time();
                 $DB->execute(
                     "UPDATE {enrol_gapply}
                         SET status = ?, outcomemessage = ?, timemodified = ?, usermodified = ?
                       WHERE id $insql AND instance = ?",
-                    array_merge(['approved', $message, time(), $USER->id], $inparams, [$instance->id])
+                    array_merge(['approved', $message, $now, $USER->id], $inparams, [$instance->id])
                 );
+                self::trigger_status_events($records, 'approved', $message, $now, $context, [
+                    'roleid' => (int) $params['roleid'],
+                    'timestart' => (int) $params['start'],
+                    'timeend' => (int) $params['end'],
+                    'groupids' => array_map('intval', $params['groups']),
+                ]);
+                $transaction->allow_commit();
                 break;
 
             case 'waitlist':
@@ -206,14 +216,15 @@ class external extends external_api {
                           AND g.instance = ?";
                 $records = $DB->get_records_sql($sql, array_merge($inparams, [$instance->id], $userfields->params));
 
+                $transaction = $DB->start_delegated_transaction();
                 foreach ($records as $record) {
                     // Map joined user fields to a temporary user object.
                     $user = (object)[
                         'id' => $record->userid,
                         'lang' => $record->lang,
                     ];
-                    foreach ($userfields->mappings as $field => $alias) {
-                        $user->$field = $record->$alias;
+                    foreach (array_keys($userfields->mappings) as $field) {
+                        $user->$field = $record->{'u' . $field};
                     }
 
                     $message = new stdClass();
@@ -255,34 +266,30 @@ class external extends external_api {
                 $SESSION->lang = $currentlang;
 
                 $messagecontent = trim($params['message']);
+                $newstatus = $params['action'] . 'ed';
+                $now = time();
                 $DB->execute(
                     "UPDATE {enrol_gapply}
                         SET status = ?, outcomemessage = ?, timemodified = ?, usermodified = ?
                       WHERE id $insql AND instance = ?",
-                    array_merge([$params['action'] . 'ed', $messagecontent, time(), $USER->id], $inparams, [$instance->id])
+                    array_merge([$newstatus, $messagecontent, $now, $USER->id], $inparams, [$instance->id])
                 );
+                self::trigger_status_events($records, $newstatus, $messagecontent, $now, $context);
+                $transaction->allow_commit();
                 break;
 
             case 'delete':
-                [$insql, $inparams] = $DB->get_in_or_equal($params['ids']);
-                $records = $DB->get_records_select(
-                    'enrol_gapply',
-                    "id $insql AND instance = ?",
-                    array_merge($inparams, [$instance->id]),
-                    '',
-                    'id'
-                );
-                foreach ($records as $record) {
-                    $fs->delete_area_files($context->id, 'enrol_gapply', 'applyfile', $record->id);
-                }
-                $DB->delete_records_select(
-                    'enrol_gapply',
-                    "id $insql AND instance = ?",
-                    array_merge($inparams, [$instance->id])
+                [$insql, $inparams] = $DB->get_in_or_equal($params['ids'], SQL_PARAMS_NAMED);
+                $enrol->delete_applications(
+                    $instance,
+                    "id $insql",
+                    $inparams,
+                    \enrol_gapply\event\application_deleted::REASON_MANUAL
                 );
                 break;
             case 'withdraw':
                 $records = $DB->get_records('enrol_gapply', ['instance' => $instance->id, 'userid' => $USER->id]);
+                $transaction = $DB->start_delegated_transaction();
                 if ($records) {
                     $coursecontacts = $enrol->get_application_notification_recipients($instance, $context);
 
@@ -322,10 +329,63 @@ class external extends external_api {
                     $fs->delete_area_files($context->id, 'enrol_gapply', 'applyfile', $record->id);
                 }
                 $DB->delete_records('enrol_gapply', ['instance' => $instance->id, 'userid' => $USER->id]);
+                foreach ($records as $record) {
+                    \enrol_gapply\event\application_withdrawn::create_from_application($record, $context)->trigger();
+                }
+                $transaction->allow_commit();
                 break;
         }
 
         return true;
+    }
+
+    /**
+     * Trigger a status event for each application whose status changed.
+     *
+     * @param stdClass[] $records Application records as they were before the update; extra joined fields are ignored.
+     * @param string $status The new status: approved, rejected or waitlisted.
+     * @param string $outcomemessage The outcome message saved with the update.
+     * @param int $time The time saved with the update.
+     * @param context_course $context The course context.
+     * @param array $other Extra data for the events' other field.
+     */
+    protected static function trigger_status_events(
+        array $records,
+        string $status,
+        string $outcomemessage,
+        int $time,
+        context_course $context,
+        array $other = []
+    ): void {
+        global $DB, $USER;
+
+        $classes = [
+            'approved' => \enrol_gapply\event\application_approved::class,
+            'rejected' => \enrol_gapply\event\application_rejected::class,
+            'waitlisted' => \enrol_gapply\event\application_waitlisted::class,
+        ];
+        $class = $classes[$status];
+        $columns = array_keys($DB->get_columns('enrol_gapply'));
+
+        foreach ($records as $record) {
+            if ($record->status === $status) {
+                continue;
+            }
+            $application = new stdClass();
+            foreach ($columns as $column) {
+                $application->$column = $record->$column ?? null;
+            }
+            $application->status = $status;
+            $application->outcomemessage = $outcomemessage;
+            $application->timemodified = $time;
+            $application->usermodified = $USER->id;
+
+            $class::create_from_application(
+                $application,
+                $context,
+                array_merge(['previousstatus' => $record->status], $other)
+            )->trigger();
+        }
     }
 
     /**

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4] - 2026-12-11
+- Added events for the application lifecycle, so other plugins and integrations can react to status changes: `application_submitted`, `application_approved`, `application_rejected`, `application_waitlisted`, `application_withdrawn` and `application_deleted`. Each event carries the enrolment instance and the application status; status changes also carry the previous status, approvals carry the role, enrolment dates and groups, and deletions carry the reason (`manual`, `unenrolled` or `instancedeleted`). No event is triggered when the status does not change.
+- Application actions now run in a database transaction, so notifications and events are only sent when the change is saved.
+- Fixed unenrolling a user deleting their applications in every application enrolment method of the course, rather than only the one they were unenrolled from.
+- Fixed deleting an application enrolment method leaving its applications and attachments behind.
+- Fixed the applicant's name being empty in approval, rejection and waitlist notifications, including the `{{firstname}}`, `{{lastname}}` and `{{fullname}}` tags in custom messages.
+
 ## [2.3] - 2026-09-30
 - Added support for Moodle 5.3.
 - Added support for dark mode.

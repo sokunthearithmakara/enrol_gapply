@@ -677,6 +677,7 @@ class enrol_gapply_plugin extends enrol_plugin {
             $data->timemodified = time();
             $data->timecreated = time();
 
+            $transaction = $DB->start_delegated_transaction();
             $appid = $DB->insert_record('enrol_gapply', $data);
 
             $filecontext = context_course::instance($instance->courseid);
@@ -696,6 +697,10 @@ class enrol_gapply_plugin extends enrol_plugin {
                     ]
                 );
             }
+
+            $application = $DB->get_record('enrol_gapply', ['id' => $appid], '*', MUST_EXIST);
+            \enrol_gapply\event\application_submitted::create_from_application($application, $filecontext)->trigger();
+            $transaction->allow_commit();
 
             // Notify course contact (teachers) that a new application has been submitted.
             $course = get_course($instance->courseid);
@@ -993,13 +998,54 @@ class enrol_gapply_plugin extends enrol_plugin {
         }
 
         // Additional tasks for gapply.
-        // Delete the user from the gapply table.
-        $records = $DB->get_records('enrol_gapply', ['userid' => $userid, 'courseid' => $courseid]);
+        // Delete the user's applications for this instance only; other gapply instances in the course keep theirs.
+        $this->delete_applications(
+            $instance,
+            'userid = :userid',
+            ['userid' => $userid],
+            \enrol_gapply\event\application_deleted::REASON_UNENROLLED
+        );
+    }
+
+    /**
+     * Delete the enrolment instance, with all its applications and their files.
+     *
+     * @param stdClass $instance
+     * @return void
+     */
+    public function delete_instance($instance) {
+        // Applications of users who were never enrolled are not reached by the unenrol cleanup, so remove them first.
+        $this->delete_applications($instance, '', [], \enrol_gapply\event\application_deleted::REASON_INSTANCEDELETED);
+        parent::delete_instance($instance);
+    }
+
+    /**
+     * Delete applications of an instance, with their files, and trigger an application_deleted event for each.
+     *
+     * @param stdClass $instance The enrolment instance.
+     * @param string $select Extra SQL condition on {enrol_gapply}, using named parameters; empty for all applications.
+     * @param array $params Named parameters for $select.
+     * @param string $reason One of the application_deleted::REASON_* constants.
+     * @return void
+     */
+    public function delete_applications(stdClass $instance, string $select, array $params, string $reason): void {
+        global $DB;
+
+        $context = context_course::instance($instance->courseid);
         $fs = get_file_storage();
+        $where = 'instance = :gapplyinstanceid' . ($select !== '' ? " AND ($select)" : '');
+        $params['gapplyinstanceid'] = $instance->id;
+
+        $transaction = $DB->start_delegated_transaction();
+        $records = $DB->get_recordset_select('enrol_gapply', $where, $params, 'id');
         foreach ($records as $record) {
             $fs->delete_area_files($context->id, 'enrol_gapply', 'applyfile', $record->id);
+            $DB->delete_records('enrol_gapply', ['id' => $record->id]);
+            \enrol_gapply\event\application_deleted::create_from_application($record, $context, ['reason' => $reason])
+                ->trigger();
         }
-        $DB->delete_records('enrol_gapply', ['userid' => $userid, 'courseid' => $courseid]);
+        $records->close();
+        $transaction->allow_commit();
     }
 
     /**
