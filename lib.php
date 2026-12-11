@@ -264,7 +264,8 @@ class enrol_gapply_plugin extends enrol_plugin {
         $mform->setExpanded('submission', true);
 
         $options = [];
-        for ($i = 1; $i <= 20; $i++) { // Max 20 files.
+        // Max 20 files.
+        for ($i = 1; $i <= 20; $i++) {
             $options[$i] = $i;
         }
 
@@ -602,7 +603,8 @@ class enrol_gapply_plugin extends enrol_plugin {
 
             // Filter fields that don't have "profile_field_" in them.
             foreach ($profilefields as $profilefield) {
-                if (strpos($profilefield, "profile_field_") !== false) { // Handle custom fields.
+                // Handle custom fields.
+                if (strpos($profilefield, "profile_field_") !== false) {
                     $customfields[] = $profilefield;
                     $profilefield = str_replace("profile_field_", "", $profilefield);
                     // Get data type of custom field. If it's a checkbox, then we need to get the value differently.

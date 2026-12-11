@@ -26,7 +26,6 @@ namespace enrol_gapply;
 
 defined('MOODLE_INTERNAL') || die();
 
-require_once($CFG->libdir . '/externallib.php');
 require_once($CFG->dirroot . '/enrol/gapply/lib.php');
 require_once($CFG->libdir . '/enrollib.php');
 require_once($CFG->dirroot . '/group/lib.php');
