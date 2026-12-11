@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 - Application actions now run in a database transaction, so notifications and events are only sent when the change is saved.
 - Fixed unenrolling a user deleting their applications in every application enrolment method of the course, rather than only the one they were unenrolled from.
 - Fixed deleting an application enrolment method leaving its applications and attachments behind.
+- Added a privacy provider, which had been missing, so applications and their attachments can be exported and deleted through Moodle's privacy tools.
 - Fixed the applicant's name being empty in approval, rejection and waitlist notifications, including the `{{firstname}}`, `{{lastname}}` and `{{fullname}}` tags in custom messages.
 
 ## [2.3] - 2026-09-30
