@@ -16,7 +16,7 @@
 
 namespace enrol_gapply\external;
 
-use core_external\external_api;
+use external_api;
 
 /**
  * Tests for enrol_gapply_list_applications.
@@ -27,6 +27,7 @@ use core_external\external_api;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \enrol_gapply\external\list_applications
  * @covers     \enrol_gapply\local\application_exporter
+ * @runTestsInSeparateProcesses
  */
 final class list_applications_test extends \advanced_testcase {
     /** @var \stdClass[] Two courses. */

@@ -28,6 +28,7 @@ use enrol_gapply\external;
  * @covers     \enrol_gapply\event\application_base
  * @covers     \enrol_gapply\external::manage_applications
  * @covers     \enrol_gapply_plugin
+ * @runTestsInSeparateProcesses
  */
 final class events_test extends \advanced_testcase {
     /** @var \stdClass The course. */

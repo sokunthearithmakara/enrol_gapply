@@ -17,12 +17,12 @@
 namespace enrol_gapply\local;
 
 use context;
-use core_external\external_files;
-use core_external\external_format_value;
-use core_external\external_multiple_structure;
-use core_external\external_single_structure;
-use core_external\external_value;
-use core_external\util;
+use external_files;
+use external_format_value;
+use external_multiple_structure;
+use external_single_structure;
+use external_value;
+use external_util as util;
 use core_user\fields;
 use stdClass;
 
