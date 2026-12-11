@@ -67,5 +67,22 @@ function xmldb_enrol_gapply_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026061101, 'enrol', 'gapply');
     }
 
+    if ($oldversion < 2026121102) {
+        // Indexes for listing applications by instance and status, by user, and polling by time.
+        $table = new xmldb_table('enrol_gapply');
+        $indexes = [
+            new xmldb_index('instance-status', XMLDB_INDEX_NOTUNIQUE, ['instance', 'status']),
+            new xmldb_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']),
+            new xmldb_index('timemodified', XMLDB_INDEX_NOTUNIQUE, ['timemodified']),
+        ];
+        foreach ($indexes as $index) {
+            if (!$dbman->index_exists($table, $index)) {
+                $dbman->add_index($table, $index);
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026121102, 'enrol', 'gapply');
+    }
+
     return true;
 }
