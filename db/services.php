@@ -80,7 +80,7 @@ $functions = [
     'enrol_gapply_get_user_summary' => [
         'classname'   => 'enrol_gapply\external',
         'methodname'  => 'get_user_summary',
-        'description' => 'Get user summary HTML.',
+        'description' => 'Internal: used by the manage page. Get user summary HTML.',
         'type'        => 'read',
         'ajax'        => true,
     ],
@@ -94,7 +94,7 @@ $functions = [
     'enrol_gapply_get_applications' => [
         'classname'   => 'enrol_gapply\external',
         'methodname'  => 'get_applications',
-        'description' => 'Get applications for an instance.',
+        'description' => 'Internal: used by the manage page. Get applications for an instance.',
         'type'        => 'read',
         'ajax'        => true,
     ],
@@ -108,7 +108,7 @@ $functions = [
     'enrol_gapply_get_application_info' => [
         'classname'   => 'enrol_gapply\external',
         'methodname'  => 'get_application_info',
-        'description' => 'Get basic info and attachments for a specific application.',
+        'description' => 'Internal: used by the manage page. Get basic info and attachments for a specific application.',
         'type'        => 'read',
         'ajax'        => true,
     ],
@@ -118,5 +118,34 @@ $functions = [
         'description' => 'Get application counts grouped by status.',
         'type'        => 'read',
         'ajax'        => true,
+    ],
+    'enrol_gapply_list_applications' => [
+        'classname'   => 'enrol_gapply\external\list_applications',
+        'description' => 'List applications as JSON for a course, an enrolment instance or the whole site, '
+            . 'with filters and polling by time modified.',
+        'type'        => 'read',
+        'capabilities' => 'enrol/gapply:manage',
+    ],
+    'enrol_gapply_get_application' => [
+        'classname'   => 'enrol_gapply\external\get_application',
+        'description' => 'Get one application as JSON, with its text, outcome message and files.',
+        'type'        => 'read',
+        'capabilities' => 'enrol/gapply:manage',
+    ],
+];
+
+$services = [
+    'Enrollment application API' => [
+        'shortname' => 'enrol_gapply_api',
+        'functions' => [
+            'enrol_gapply_list_applications',
+            'enrol_gapply_get_application',
+            'enrol_gapply_get_status_counts',
+            'enrol_gapply_manage_applications',
+            'core_user_get_users_by_field',
+        ],
+        'enabled' => 0,
+        'restrictedusers' => 1,
+        'downloadfiles' => 1,
     ],
 ];

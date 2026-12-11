@@ -102,6 +102,7 @@ $string['download'] = 'Download';
 $string['edit'] = 'Change settings';
 $string['editmyprofile'] = 'Edit my profile';
 $string['enddate'] = 'Ending on';
+$string['enrol_gapply_api'] = 'Enrollment application API';
 $string['enrolenddate'] = 'Enrollment end date';
 $string['enrolenddate_help'] = 'The date when users will no longer be able to access the course.';
 $string['enrollmentapproved'] = 'Your enrollment application has been approved. You will be able to access the course when it begins on {$a}.';

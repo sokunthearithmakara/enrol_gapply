@@ -21,6 +21,65 @@ Alternatively, you can run
 
 to complete the installation from the command line.
 
+## API ##
+
+The plugin offers web service functions that return JSON, for systems that need to
+read application statuses.
+
+### Setting up access ###
+
+1. Enable web services and the REST protocol (_Site administration > Server >
+   Web services > Overview_).
+2. Enable the pre-built **Enrollment application API** service (shortname
+   `enrol_gapply_api`) under _Site administration > Server > Web services >
+   External services_. It is disabled by default.
+3. Authorise a service account for it. To list applications across the whole site,
+   the account needs `enrol/gapply:manage` in the system context, for example the
+   Manager role assigned at site level. To list one course, it needs the capability
+   in that course.
+4. Create a token for the account and the service.
+
+### Functions ###
+
+| Function | Use |
+|---|---|
+| `enrol_gapply_list_applications` | List applications for a course (`courseid`), an enrolment instance (`instanceid`) or the whole site (neither). Filter by `statuses`, `userids` and `modifiedsince`; page with `page` and `perpage` (at most 1000). |
+| `enrol_gapply_get_application` | One application by `applicationid`, with its text, outcome message and attached files. |
+| `enrol_gapply_get_status_counts` | Number of applications per status for an enrolment instance. |
+| `enrol_gapply_manage_applications` | Approve, waitlist, reject or delete applications. |
+
+Statuses are `new`, `approved`, `waitlisted` and `rejected`. Each application also
+reports the applicant's actual enrolment (`active`, `suspended` or `none`), which can
+differ from the status: for example, rejecting an approved application does not
+unenrol the applicant.
+
+Applicants are identified by user id and full name, plus the identity fields set in
+_Show user identity_ that the account is allowed to see (`moodle/site:viewuseridentity`).
+
+### Example ###
+
+    curl "https://your.moodle/webservice/rest/server.php" \
+      --data-urlencode "wstoken=YOUR_TOKEN" \
+      --data-urlencode "wsfunction=enrol_gapply_list_applications" \
+      --data-urlencode "moodlewsrestformat=json" \
+      --data-urlencode "courseid=42" \
+      --data-urlencode "statuses[0]=approved"
+
+### Polling for changes ###
+
+Every list response includes `servertime`. Store it, and pass it as `modifiedsince`
+on the next call to get only the applications changed since then. Results are
+ordered by time modified, and an application can appear in two polls in a row, so
+process them idempotently. Deleted and withdrawn applications disappear from the
+list rather than being reported.
+
+### Events ###
+
+Code running inside Moodle can observe the events instead of polling:
+`\enrol_gapply\event\application_submitted`, `application_approved`,
+`application_rejected`, `application_waitlisted`, `application_withdrawn` and
+`application_deleted`.
+
 ## License ##
 
 2022 Sokunthearith Makara <sokunthearithmakara@gmail.com>
