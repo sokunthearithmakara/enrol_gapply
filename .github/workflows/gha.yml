@@ -122,7 +122,7 @@ jobs:
             moodle-branch: 'MOODLE_503_STABLE'
             database: 'mariadb'
             postgres-version: '16'
-            mariadb-version: '10.1111'
+            mariadb-version: '10.11'
     steps:
       - name: Check out repository code
         uses: actions/checkout@v4
