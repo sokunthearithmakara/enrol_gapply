@@ -116,13 +116,13 @@ jobs:
           - php: '8.3'
             moodle-branch: 'MOODLE_503_STABLE'
             database: 'pgsql'
-            postgres-version: '17'
-            mariadb-version: '11'
+            postgres-version: '16'
+            mariadb-version: '10.11'
           - php: '8.4'
             moodle-branch: 'MOODLE_503_STABLE'
             database: 'mariadb'
-            postgres-version: '17'
-            mariadb-version: '11'
+            postgres-version: '16'
+            mariadb-version: '10.1111'
     steps:
       - name: Check out repository code
         uses: actions/checkout@v4
