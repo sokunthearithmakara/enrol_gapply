@@ -100,7 +100,10 @@ class application_exporter {
         if ($details) {
             $fields['applytext'] = new external_value(PARAM_RAW, 'Application text');
             $fields['applytextformat'] = new external_format_value('applytext');
-            $fields['outcomemessage'] = new external_value(PARAM_RAW, 'Message sent to the applicant with the outcome');
+            $fields['outcomemessage'] = new external_value(
+                PARAM_RAW,
+                'Message sent to the applicant with the outcome, with its tags filled in'
+            );
             $fields['outcomemessageformat'] = new external_format_value('outcomemessage');
             $fields['files'] = new external_files('Attached files');
         }
@@ -190,9 +193,16 @@ class application_exporter {
                     $record->format ?? FORMAT_HTML,
                     $context
                 );
-                [$item['outcomemessage'], $item['outcomemessageformat']] = util::format_text(
+                // Stored as a template; fill in the tags and format it as plain text, as the applicant sees it.
+                $outcomemessage = trim(\enrol_gapply\external::replace_tags(
                     $record->outcomemessage ?? '',
-                    FORMAT_MOODLE,
+                    $user,
+                    get_course($record->courseid),
+                    null
+                ));
+                [$item['outcomemessage'], $item['outcomemessageformat']] = util::format_text(
+                    $outcomemessage,
+                    FORMAT_PLAIN,
                     $context
                 );
                 $item['files'] = util::get_area_files($context->id, 'enrol_gapply', 'applyfile', $record->id);

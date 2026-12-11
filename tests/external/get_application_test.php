@@ -68,13 +68,13 @@ final class get_application_test extends \advanced_testcase {
     }
 
     public function test_get_application(): void {
-        $student = $this->getDataGenerator()->create_user();
+        $student = $this->getDataGenerator()->create_user(['firstname' => 'Zeyneb']);
         $application = $this->generator->create_application([
             'instance' => $this->instances[0]->id,
             'userid' => $student->id,
             'applytext' => '<p>Please let me in</p>',
             'status' => 'waitlisted',
-            'outcomemessage' => 'You are on the list',
+            'outcomemessage' => "{{firstname}}, you are on the list for {{coursename}} <b>\nSee you",
         ]);
         $context = \context_course::instance($this->courses[0]->id);
         get_file_storage()->create_file_from_string([
@@ -94,7 +94,13 @@ final class get_application_test extends \advanced_testcase {
         $this->assertEquals($student->id, $result['user']['id']);
         $this->assertEquals(fullname($student), $result['user']['fullname']);
         $this->assertStringContainsString('Please let me in', $result['applytext']);
-        $this->assertStringContainsString('You are on the list', $result['outcomemessage']);
+        // Tags are filled in and the message is plain text, as on the applicant's page.
+        $this->assertStringContainsString(
+            'Zeyneb, you are on the list for ' . format_string($this->courses[0]->fullname) . ' &lt;b&gt;',
+            $result['outcomemessage']
+        );
+        $this->assertStringContainsString('<br', $result['outcomemessage']);
+        $this->assertStringNotContainsString('{{', $result['outcomemessage']);
         $this->assertEquals(1, $result['attachmentcount']);
         $this->assertCount(1, $result['files']);
         $this->assertEquals('cv.pdf', $result['files'][0]['filename']);
