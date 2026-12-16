@@ -33,6 +33,7 @@ $functions = [
         'type'        => 'write',
         'ajax'        => true,
         'capabilities' => 'moodle/course:managegroups',
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_delete_group_members' => [
         'classname'   => 'core_group_external',
@@ -42,6 +43,7 @@ $functions = [
         'type'        => 'write',
         'ajax'        => true,
         'capabilities' => 'moodle/course:managegroups',
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_create_groups' => [
         'classname'   => 'core_group_external',
@@ -51,6 +53,7 @@ $functions = [
         'type'        => 'write',
         'ajax'        => true,
         'capabilities' => 'moodle/course:managegroups',
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_assign_grouping' => [
         'classname'   => 'core_group_external',
@@ -60,6 +63,7 @@ $functions = [
         'type'        => 'write',
         'ajax'        => true,
         'capabilities' => 'moodle/course:managegroups',
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_get_course_groupings' => [
         'classname'   => 'core_group_external',
@@ -69,6 +73,7 @@ $functions = [
         'type'        => 'read',
         'ajax'        => true,
         'capabilities' => 'moodle/course:managegroups',
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_manage_applications' => [
         'classname'   => 'enrol_gapply\external',
@@ -76,6 +81,7 @@ $functions = [
         'description' => 'Manage applications (approve, reject, waitlist, delete, withdraw).',
         'type'        => 'write',
         'ajax'        => true,
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_get_user_summary' => [
         'classname'   => 'enrol_gapply\external',
@@ -83,6 +89,7 @@ $functions = [
         'description' => 'Internal: used by the manage page. Get user summary HTML.',
         'type'        => 'read',
         'ajax'        => true,
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_get_roles_and_dates' => [
         'classname'   => 'enrol_gapply\external',
@@ -90,6 +97,7 @@ $functions = [
         'description' => 'Get roles and dates for an instance.',
         'type'        => 'read',
         'ajax'        => true,
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_get_applications' => [
         'classname'   => 'enrol_gapply\external',
@@ -97,6 +105,7 @@ $functions = [
         'description' => 'Internal: used by the manage page. Get applications for an instance.',
         'type'        => 'read',
         'ajax'        => true,
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_get_groups' => [
         'classname'   => 'enrol_gapply\external',
@@ -104,6 +113,7 @@ $functions = [
         'description' => 'Get groups for a course.',
         'type'        => 'read',
         'ajax'        => true,
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_get_application_info' => [
         'classname'   => 'enrol_gapply\external',
@@ -111,6 +121,7 @@ $functions = [
         'description' => 'Internal: used by the manage page. Get basic info and attachments for a specific application.',
         'type'        => 'read',
         'ajax'        => true,
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_get_status_counts' => [
         'classname'   => 'enrol_gapply\external',
@@ -118,6 +129,7 @@ $functions = [
         'description' => 'Get application counts grouped by status.',
         'type'        => 'read',
         'ajax'        => true,
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_list_applications' => [
         'classname'   => 'enrol_gapply\external\list_applications',
@@ -125,12 +137,59 @@ $functions = [
             . 'with filters and polling by time modified.',
         'type'        => 'read',
         'capabilities' => 'enrol/gapply:manage',
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
     'enrol_gapply_get_application' => [
         'classname'   => 'enrol_gapply\external\get_application',
         'description' => 'Get one application as JSON, with its text, outcome message and files.',
         'type'        => 'read',
         'capabilities' => 'enrol/gapply:manage',
+        //'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
+    ],
+    'enrol_gapply_get_application_state' => [
+        'classname' => 'enrol_gapply\external\applicant',
+        'methodname' => 'get_state',
+        'description' => 'Get application settings, prerequisites and status for the current applicant.',
+        'type' => 'read',
+        'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
+    ],
+    'enrol_gapply_submit_application' => [
+        'classname' => 'enrol_gapply\external\applicant',
+        'methodname' => 'submit',
+        'description' => 'Submit an application for the current user without enrolling them.',
+        'type' => 'write',
+        'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
+    ],
+    'enrol_gapply_withdraw_application' => [
+        'classname' => 'enrol_gapply\external\applicant',
+        'methodname' => 'withdraw',
+        'description' => 'Withdraw an eligible application owned by the current user.',
+        'type' => 'write',
+        'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
+    ],
+    'enrol_gapply_manager_list' => [
+        'classname' => 'enrol_gapply\external\manager',
+        'methodname' => 'list_pending',
+        'description' => 'List pending applications in an authorized course or enrolment instance.',
+        'type' => 'read',
+        'capabilities' => 'enrol/gapply:manage',
+        'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
+    ],
+    'enrol_gapply_manager_get_application' => [
+        'classname' => 'enrol_gapply\external\manager',
+        'methodname' => 'get_application',
+        'description' => 'Review an application in its authorized enrolment instance.',
+        'type' => 'read',
+        'capabilities' => 'enrol/gapply:manage',
+        'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
+    ],
+    'enrol_gapply_manager_approve' => [
+        'classname' => 'enrol_gapply\external\manager',
+        'methodname' => 'approve',
+        'description' => 'Approve one pending application in an authorized enrolment instance.',
+        'type' => 'write',
+        'capabilities' => 'enrol/gapply:manage',
+        'services' => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
 ];
 

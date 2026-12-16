@@ -1,0 +1,121 @@
+{{!
+    @template enrol_gapply/mobileapp/application
+
+    Native Moodle App application screen. Its JavaScript loads personal state separately.
+
+    Example context (json): {}
+}}
+{{=<% %>=}}
+<div class="ion-padding" [attr.aria-busy]="loadingApplication || savingApplication">
+    <ion-spinner *ngIf="loadingApplication || savingApplication" [attr.aria-label]="'core.loading' | translate"></ion-spinner>
+    <p *ngIf="errorKey" role="alert" class="ion-text-wrap">{{ errorKey | translate }}</p>
+    <ng-container *ngIf="application as app">
+        <h2>{{ app.title }}</h2>
+        <div *ngIf="app.description" [innerHTML]="app.description"></div>
+        <p *ngIf="app.deadline" class="ion-text-wrap">
+            {{ 'plugin.enrol_gapply.applicationenddate' | translate }}: {{ app.deadline * 1000 | coreFormatDate }}
+        </p>
+        <p *ngIf="app.state === 'available'" class="ion-text-wrap">
+            {{ 'plugin.enrol_gapply.availableseats' | translate }}:
+            {{ app.seats < 0 ? ('plugin.enrol_gapply.unlimitedseats' | translate) : app.seats }}
+        </p>
+        <div *ngIf="app.message" role="status" [innerHTML]="app.message"></div>
+        <ng-container *ngIf="app.state === 'profile'">
+            <p>{{ 'plugin.enrol_gapply.appprofilehelp' | translate }}</p>
+            <ul><li *ngFor="let field of app.missingfields">{{ field }}</li></ul>
+        </ng-container>
+
+        <ng-container *ngIf="app.state === 'available'">
+            <div *ngIf="app.showtext">
+                <h3>{{ 'plugin.enrol_gapply.applicationtext' | translate }}<span *ngIf="app.requiretext"> *</span></h3>
+                <core-rich-text-editor name="gapply-application-text" [control]="appText" [autoSave]="false"
+                    [placeholder]="'plugin.enrol_gapply.applicationtext' | translate">
+                </core-rich-text-editor>
+            </div>
+            <div *ngIf="app.showfiles">
+                <h3>{{ 'plugin.enrol_gapply.applicationattachment' | translate }}<span *ngIf="app.requirefiles"> *</span></h3>
+                <ul>
+                    <li *ngIf="app.maxfiles >= 0">{{ 'plugin.enrol_gapply.maxattachmentnum' | translate }}: {{ app.maxfiles }}</li>
+                    <li *ngIf="app.maxbytes > 0">{{ 'plugin.enrol_gapply.maxattachmentsize' | translate }}: {{ app.maxbytes | coreBytesToSize }}</li>
+                    <li *ngIf="app.acceptedtypes?.length && app.acceptedtypes[0] !== '*'">
+                        {{ 'plugin.enrol_gapply.acceptedfiletypes' | translate }}: {{ app.acceptedtypes.join(', ') }}
+                    </li>
+                </ul>
+                <ion-list *ngIf="pendingFiles.length">
+                    <ion-item *ngFor="let file of pendingFiles; index as i">
+                        <ion-label class="ion-text-wrap">{{ file.name }}</ion-label>
+                        <ion-button slot="end" fill="clear" [disabled]="savingApplication" (click)="removeAttachment(i)">
+                            {{ 'core.remove' | translate }}
+                        </ion-button>
+                    </ion-item>
+                </ion-list>
+                <ion-button expand="block" fill="outline" (click)="chooseAttachment()"
+                    [disabled]="savingApplication || (app.maxfiles >= 0 && pendingFiles.length >= app.maxfiles)">
+                    {{ 'core.fileuploader.selectafile' | translate }}
+                </ion-button>
+            </div>
+            <ion-button expand="block" (click)="submitApplication()" [disabled]="savingApplication">
+                {{ 'plugin.enrol_gapply.apply' | translate }}
+            </ion-button>
+        </ng-container>
+
+        <ng-container *ngIf="app.applicationid">
+            <p>{{ 'plugin.enrol_gapply.applicationid' | translate }}: {{ app.applicationid }}</p>
+            <p>{{ 'plugin.enrol_gapply.appliedon' | translate }}: {{ app.appliedat * 1000 | coreFormatDate }}</p>
+            <h3 *ngIf="app.applytext || app.attachments?.length">{{ 'plugin.enrol_gapply.applicationdetails' | translate }}</h3>
+            <div *ngIf="app.applytext" [innerHTML]="app.applytext"></div>
+            <ion-list *ngIf="app.attachments?.length">
+                <ion-item *ngFor="let file of app.attachments">
+                    <ion-label class="ion-text-wrap">
+                        <h4>{{ file.filename }}</h4>
+                        <p>{{ file.filesize | coreBytesToSize }}</p>
+                        <p *ngIf="(!nativeAttachments || !file.previewkind) && (!canSaveAttachments || !file.cansave)">
+                            {{ 'plugin.enrol_gapply.appattachmentunavailable' | translate }}
+                        </p>
+                        <ion-button *ngIf="nativeAttachments && file.previewkind" fill="outline" [disabled]="savingApplication"
+                            (click)="retrieveAttachment(file, 'preview')">
+                            {{ 'plugin.enrol_gapply.appattachmentpreview' | translate }}
+                        </ion-button>
+                        <ion-button *ngIf="canSaveAttachments && file.cansave" fill="outline" [disabled]="savingApplication"
+                            (click)="retrieveAttachment(file, 'save')">
+                            {{ 'plugin.enrol_gapply.appattachmentsave' | translate }}
+                        </ion-button>
+                    </ion-label>
+                </ion-item>
+            </ion-list>
+            <p *ngIf="attachmentSaved" role="status">{{ 'plugin.enrol_gapply.appattachmentsaved' | translate }}</p>
+            <section *ngIf="attachmentPreview as preview" aria-labelledby="gapply-attachment-preview">
+                <h4 id="gapply-attachment-preview">{{ preview.name }}</h4>
+                <img *ngIf="preview.image" [src]="preview.image" [alt]="preview.name">
+                <pre *ngIf="!preview.image" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ preview.text }}</pre>
+                <ion-button type="button" fill="clear" (click)="closeAttachmentPreview()">{{ 'core.close' | translate }}</ion-button>
+            </section>
+            <h3 *ngIf="app.outcomemessage">{{ 'plugin.enrol_gapply.outcomemessage' | translate }}</h3>
+            <p *ngIf="app.outcomemessage" style="white-space: pre-wrap">{{ app.outcomemessage }}</p>
+        </ng-container>
+
+        <ion-button *ngIf="app.canwithdraw && !confirmWithdraw" color="danger" fill="outline" expand="block"
+            (click)="confirmWithdraw = true" [disabled]="savingApplication">
+            {{ 'plugin.enrol_gapply.withdrawmyapplication' | translate }}
+        </ion-button>
+        <div *ngIf="app.canwithdraw && confirmWithdraw">
+            <p>{{ 'plugin.enrol_gapply.withdrawapplicationconfirm' | translate }}</p>
+            <p>{{ 'plugin.enrol_gapply.withdrawalreason' | translate }}</p>
+            <ion-item>
+                <ion-textarea [attr.aria-label]="'plugin.enrol_gapply.withdrawalreason' | translate"
+                    [(ngModel)]="withdrawReason" maxlength="2000" [disabled]="savingApplication">
+                </ion-textarea>
+            </ion-item>
+            <ion-button color="danger" (click)="withdrawApplication()" [disabled]="savingApplication">
+                {{ 'plugin.enrol_gapply.withdraw' | translate }}
+            </ion-button>
+            <ion-button fill="clear" (click)="confirmWithdraw = false; withdrawReason = ''" [disabled]="savingApplication">
+                {{ 'core.cancel' | translate }}
+            </ion-button>
+        </div>
+    </ng-container>
+    <ion-button *ngIf="!loadingApplication && (!application || application.state !== 'available' || errorKey)"
+        expand="block" fill="clear" (click)="reloadApplication()" [disabled]="savingApplication">
+        {{ 'core.refresh' | translate }}
+    </ion-button>
+</div>

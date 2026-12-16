@@ -161,6 +161,65 @@ final class events_test extends \advanced_testcase {
     }
 
     /**
+     * App approval writes the same configured enrolment and event, exactly once.
+     */
+    public function test_mobile_approval_event(): void {
+        global $DB;
+
+        $student = $this->getDataGenerator()->create_user();
+        $group = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
+        $application = $this->generator->create_application([
+            'instance' => $this->instance->id,
+            'userid' => $student->id,
+            'status' => 'waitlisted',
+        ]);
+        $roleid = (int) $DB->get_field('role', 'id', ['shortname' => 'student'], MUST_EXIST);
+        $start = time() + HOURSECS;
+        $end = $start + DAYSECS;
+        $DB->update_record('enrol', (object) [
+            'id' => $this->instance->id,
+            'roleid' => $roleid,
+            'enrolstartdate' => $start,
+            'enrolenddate' => $end,
+        ]);
+
+        $this->setUser($this->teacher);
+        $sink = $this->redirectEvents();
+        try {
+            $this->assertSame(['approved' => true], \enrol_gapply\external\manager::approve(
+                $this->instance->id,
+                $application->id,
+                0,
+                -1,
+                -1,
+                [$group->id],
+                'Synthetic welcome'
+            ));
+            try {
+                \enrol_gapply\external\manager::approve($this->instance->id, $application->id);
+                $this->fail('A replay must not approve or notify again.');
+            } catch (\moodle_exception $e) {
+                $this->assertEquals('appmanagerprocessed', $e->errorcode);
+            }
+            $events = array_values(array_filter($sink->get_events(), fn($event) => $event instanceof application_approved));
+        } finally {
+            $sink->close();
+        }
+
+        $this->assertCount(1, $events);
+        $event = $events[0];
+        $this->assertEquals($this->teacher->id, $event->userid);
+        $this->assertEquals($student->id, $event->relateduserid);
+        $this->assertEquals('waitlisted', $event->other['previousstatus']);
+        $this->assertEquals($roleid, $event->other['roleid']);
+        $this->assertEquals($start, $event->other['timestart']);
+        $this->assertEquals($end, $event->other['timeend']);
+        $this->assertEquals([$group->id], $event->other['groupids']);
+        $this->assertEquals('Synthetic welcome', $event->get_record_snapshot('enrol_gapply', $application->id)->outcomemessage);
+        $this->assertTrue(groups_is_member($group->id, $student->id));
+    }
+
+    /**
      * Data provider for test_reject_and_waitlist.
      *
      * @return array
@@ -249,6 +308,7 @@ final class events_test extends \advanced_testcase {
     public function test_withdrawn(): void {
         global $DB;
 
+        $DB->set_field('enrol', 'customchar3', '1', ['id' => $this->instance->id]);
         $student = $this->getDataGenerator()->create_user();
         $application = $this->generator->create_application(['instance' => $this->instance->id, 'userid' => $student->id]);
 

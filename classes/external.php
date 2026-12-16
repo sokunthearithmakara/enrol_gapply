@@ -41,6 +41,8 @@ use context_course;
 use stdClass;
 use moodle_url;
 use html_writer;
+use enrol_gapply\local\application;
+use enrol_gapply\local\approval;
 
 /**
  * External API class.
@@ -87,7 +89,7 @@ class external extends external_api {
         $reason = '',
         $message = ''
     ) {
-        global $DB, $USER, $SESSION;
+        global $DB;
 
         $params = self::validate_parameters(self::manage_applications_parameters(), [
             'action' => $action,
@@ -101,110 +103,56 @@ class external extends external_api {
             'message' => $message,
         ]);
 
-        $instance = $DB->get_record('enrol', ['id' => $params['instanceid']], '*', MUST_EXIST);
+        $instance = $DB->get_record('enrol', ['id' => $params['instanceid'], 'enrol' => 'gapply'], '*', MUST_EXIST);
         $context = context_course::instance($instance->courseid);
         if ($params['action'] === 'withdraw') {
             self::validate_context(\context_system::instance());
-        } else {
-            self::validate_context($context);
+            application::withdraw((int) $instance->id, null, $params['reason']);
+            return true;
         }
-
-        if (!has_capability('enrol/gapply:manage', $context) && $params['action'] !== 'withdraw') {
+        self::validate_context($context);
+        if (!has_capability('enrol/gapply:manage', $context)) {
             throw new \moodle_exception('nopermissions', 'error', '', 'manage applications');
         }
+        if ($params['action'] === 'approve') {
+            approval::approve(
+                (int) $instance->id,
+                $params['ids'],
+                $params['roleid'],
+                $params['start'],
+                $params['end'],
+                $params['groups'],
+                $params['message'],
+                false,
+                static function (context_course $freshcontext): void {
+                    self::validate_context($freshcontext);
+                    require_capability('enrol/gapply:manage', $freshcontext);
+                }
+            );
+            return true;
+        }
+        return application::locked((int) $instance->id, static function () use ($instance, $context, $params) {
+            return self::process_staff_action($instance, $context, $params);
+        });
+    }
+
+    /**
+     * Run a validated staff action under the shared application lock.
+     *
+     * @param stdClass $instance Enrolment instance.
+     * @param context_course $context Course context.
+     * @param array $params Validated service parameters.
+     * @return bool
+     */
+    private static function process_staff_action(stdClass $instance, context_course $context, array $params): bool {
+        global $DB, $USER, $SESSION;
 
         $enrol = enrol_get_plugin('gapply');
         $course = get_course($instance->courseid);
         $sendnotificationinrecipientlang = get_config('enrol_gapply', 'sendnotificationinrecipientlang');
-        $fs = get_file_storage();
         $currentlang = current_language();
 
         switch ($params['action']) {
-            case 'approve':
-                [$insql, $inparams] = $DB->get_in_or_equal($params['ids']);
-                $userfields = \core_user\fields::for_name()->get_sql('u', false, 'u');
-                $sql = "SELECT g.*, u.lang {$userfields->selects}
-                        FROM {enrol_gapply} g
-                        JOIN {user} u ON u.id = g.userid
-                        WHERE g.id $insql
-                          AND g.instance = ?";
-                $records = $DB->get_records_sql($sql, array_merge($inparams, [$instance->id], $userfields->params));
-
-                // Notifications and events are held until the commit, so nobody hears of a change that failed.
-                $transaction = $DB->start_delegated_transaction();
-                foreach ($records as $record) {
-                    $enrol->enrol_user($instance, $record->userid, $params['roleid'], $params['start'], $params['end']);
-
-                    if (!empty($params['groups'])) {
-                        foreach ($params['groups'] as $groupid) {
-                            groups_add_member($groupid, $record->userid);
-                        }
-                    }
-
-                    // Map joined user fields to a temporary user object.
-                    $user = (object)[
-                        'id' => $record->userid,
-                        'lang' => $record->lang,
-                    ];
-                    foreach (array_keys($userfields->mappings) as $field) {
-                        $user->$field = $record->{'u' . $field};
-                    }
-
-                    $message = new stdClass();
-                    $message->subject = get_string(
-                        'applicationapproved',
-                        'enrol_gapply',
-                        format_text($course->fullname, FORMAT_HTML)
-                    );
-                    $message->text = get_string(
-                        'applicationapproved',
-                        'enrol_gapply',
-                        format_text($course->fullname, FORMAT_HTML)
-                    );
-                    $message->contexturl = new moodle_url('/course/view.php', ['id' => $course->id]);
-                    $message->contexturlname = get_string('viewcourse', 'enrol_gapply');
-
-                    if ($sendnotificationinrecipientlang) {
-                        $SESSION->lang = $user->lang;
-                        $message->subject = get_string(
-                            'applicationapproved',
-                            'enrol_gapply',
-                            format_text($course->fullname, FORMAT_HTML)
-                        );
-                        $message->text = get_string(
-                            'applicationapproved',
-                            'enrol_gapply',
-                            format_text($course->fullname, FORMAT_HTML)
-                        );
-                        $message->contexturlname = get_string('viewcourse', 'enrol_gapply');
-                    }
-
-                    if (!empty($params['message'])) {
-                        $custommessage = trim(self::replace_tags($params['message'], $user, $course, $instance));
-                        $message->text .= "\n\n" . $custommessage;
-                    }
-
-                    $enrol->send_notification($user, $USER, $message);
-                }
-                $SESSION->lang = $currentlang;
-
-                $message = trim($params['message']);
-                $now = time();
-                $DB->execute(
-                    "UPDATE {enrol_gapply}
-                        SET status = ?, outcomemessage = ?, timemodified = ?, usermodified = ?
-                      WHERE id $insql AND instance = ?",
-                    array_merge(['approved', $message, $now, $USER->id], $inparams, [$instance->id])
-                );
-                self::trigger_status_events($records, 'approved', $message, $now, $context, [
-                    'roleid' => (int) $params['roleid'],
-                    'timestart' => (int) $params['start'],
-                    'timeend' => (int) $params['end'],
-                    'groupids' => array_map('intval', $params['groups']),
-                ]);
-                $transaction->allow_commit();
-                break;
-
             case 'waitlist':
             case 'reject':
                 [$insql, $inparams] = $DB->get_in_or_equal($params['ids']);
@@ -287,53 +235,6 @@ class external extends external_api {
                     \enrol_gapply\event\application_deleted::REASON_MANUAL
                 );
                 break;
-            case 'withdraw':
-                $records = $DB->get_records('enrol_gapply', ['instance' => $instance->id, 'userid' => $USER->id]);
-                $transaction = $DB->start_delegated_transaction();
-                if ($records) {
-                    $coursecontacts = $enrol->get_application_notification_recipients($instance, $context);
-
-                    if ($coursecontacts) {
-                        $reason = trim($params['reason']);
-                        if (empty($reason)) {
-                            $reason = get_string('notprovided', 'enrol_gapply');
-                        }
-                        $msg = new stdClass();
-                        $msg->subject = get_string('applicationwithdrawn', 'enrol_gapply');
-                        $msg->text = get_string('applicationwithdrawntext', 'enrol_gapply', (object)[
-                            'coursefullname' => format_string($course->fullname),
-                            'username' => fullname($USER),
-                            'reason' => $reason,
-                        ]);
-                        $msg->contexturl = new moodle_url('/enrol/gapply/manage.php', ['id' => $instance->id]);
-                        $msg->contexturlname = get_string('manageapplications', 'enrol_gapply');
-
-                        $currentlang = current_language();
-                        foreach ($coursecontacts as $contact) {
-                            if ($sendnotificationinrecipientlang) {
-                                $SESSION->lang = $contact->lang;
-                                $msg->subject = get_string('applicationwithdrawn', 'enrol_gapply');
-                                $msg->text = get_string('applicationwithdrawntext', 'enrol_gapply', (object)[
-                                    'coursefullname' => format_string($course->fullname),
-                                    'username' => fullname($USER),
-                                    'reason' => $reason,
-                                ]);
-                            }
-
-                            $enrol->send_notification($contact, $USER, $msg);
-                        }
-                        $SESSION->lang = $currentlang;
-                    }
-                }
-                foreach ($records as $record) {
-                    $fs->delete_area_files($context->id, 'enrol_gapply', 'applyfile', $record->id);
-                }
-                $DB->delete_records('enrol_gapply', ['instance' => $instance->id, 'userid' => $USER->id]);
-                foreach ($records as $record) {
-                    \enrol_gapply\event\application_withdrawn::create_from_application($record, $context)->trigger();
-                }
-                $transaction->allow_commit();
-                break;
         }
 
         return true;
@@ -343,7 +244,7 @@ class external extends external_api {
      * Trigger a status event for each application whose status changed.
      *
      * @param stdClass[] $records Application records as they were before the update; extra joined fields are ignored.
-     * @param string $status The new status: approved, rejected or waitlisted.
+     * @param string $status The new status: rejected or waitlisted.
      * @param string $outcomemessage The outcome message saved with the update.
      * @param int $time The time saved with the update.
      * @param context_course $context The course context.
@@ -360,7 +261,6 @@ class external extends external_api {
         global $DB, $USER;
 
         $classes = [
-            'approved' => \enrol_gapply\event\application_approved::class,
             'rejected' => \enrol_gapply\event\application_rejected::class,
             'waitlisted' => \enrol_gapply\event\application_waitlisted::class,
         ];

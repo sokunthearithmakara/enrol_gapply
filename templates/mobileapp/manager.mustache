@@ -1,0 +1,134 @@
+{{!
+    @template enrol_gapply/mobileapp/manager
+
+    Native Moodle App management shell. All reviews are fetched separately via the Mobile service.
+
+    Example context (json): {}
+}}
+{{=<% %>=}}
+<div class="ion-padding" [attr.aria-busy]="loadingApplication || savingApplication">
+    <ion-spinner *ngIf="loadingApplication || savingApplication" [attr.aria-label]="'core.loading' | translate"></ion-spinner>
+    <p *ngIf="errorKey" role="alert" class="ion-text-wrap">{{ errorKey | translate }}</p>
+    <p *ngIf="approvalSucceeded" role="status">{{ 'plugin.enrol_gapply.approvesuccess' | translate }}</p>
+
+    <ng-container *ngIf="managerList as list">
+        <h2>{{ 'plugin.enrol_gapply.appmanagerlist' | translate }}</h2>
+        <p>{{ list.coursename }}</p>
+        <p *ngIf="!list.items.length" role="status">{{ 'plugin.enrol_gapply.noapplications' | translate }}</p>
+        <ion-list *ngIf="list.items.length">
+            <ion-item *ngFor="let item of list.items" [button]="true" [detail]="true" (click)="openManagerApplication(item)">
+                <ion-label class="ion-text-wrap">
+                    <h3>{{ item.fullname }}</h3>
+                    <p>{{ item.instancename }}</p>
+                    <p>{{ managerStatus(item.status) | translate }} · {{ item.appliedat * 1000 | coreFormatDate }}</p>
+                </ion-label>
+            </ion-item>
+        </ion-list>
+        <ion-button *ngIf="managerOffset" fill="outline" (click)="loadManagerPage(managerOffset - managerPageSize)">
+            {{ 'plugin.enrol_gapply.previous' | translate }}
+        </ion-button>
+        <ion-button *ngIf="list.hasmore" fill="outline" (click)="loadManagerPage(managerOffset + managerPageSize)">
+            {{ 'plugin.enrol_gapply.next' | translate }}
+        </ion-button>
+    </ng-container>
+
+    <ng-container *ngIf="application as app">
+        <h2>{{ app.fullname }}</h2>
+        <p>{{ app.coursename }} · {{ app.instancename }}</p>
+        <p>{{ 'plugin.enrol_gapply.appmanagerstatus' | translate }}: {{ managerStatus(app.status) | translate }}</p>
+        <p>{{ 'plugin.enrol_gapply.appliedon' | translate }}: {{ app.appliedat * 1000 | coreFormatDate }}</p>
+        <h3>{{ 'plugin.enrol_gapply.applicationtext' | translate }}</h3>
+        <p *ngIf="app.applytext" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ app.applytext }}</p>
+        <p *ngIf="!app.applytext">{{ 'plugin.enrol_gapply.noapplicationtext' | translate }}</p>
+        <h3>{{ 'plugin.enrol_gapply.applicationattachment' | translate }}</h3>
+        <p *ngIf="!app.attachments.length">{{ 'plugin.enrol_gapply.noattachments' | translate }}</p>
+        <ion-list *ngIf="app.attachments.length">
+            <ion-item *ngFor="let file of app.attachments">
+                <ion-label class="ion-text-wrap">
+                    <h4>{{ file.filename }}</h4>
+                    <p>{{ file.filesize | coreBytesToSize }}</p>
+                    <p *ngIf="(!nativeAttachments || !file.previewkind) && (!canSaveAttachments || !file.cansave)">
+                        {{ 'plugin.enrol_gapply.appattachmentunavailable' | translate }}
+                    </p>
+                    <ion-button *ngIf="nativeAttachments && file.previewkind" fill="outline" [disabled]="savingApplication"
+                        (click)="retrieveAttachment(file, 'preview')">
+                        {{ 'plugin.enrol_gapply.appattachmentpreview' | translate }}
+                    </ion-button>
+                    <ion-button *ngIf="canSaveAttachments && file.cansave" fill="outline" [disabled]="savingApplication"
+                        (click)="retrieveAttachment(file, 'save')">
+                        {{ 'plugin.enrol_gapply.appattachmentsave' | translate }}
+                    </ion-button>
+                </ion-label>
+            </ion-item>
+        </ion-list>
+        <p *ngIf="attachmentSaved" role="status">{{ 'plugin.enrol_gapply.appattachmentsaved' | translate }}</p>
+        <section *ngIf="attachmentPreview as preview" aria-labelledby="gapply-manager-attachment-preview">
+            <h4 id="gapply-manager-attachment-preview">{{ preview.name }}</h4>
+            <img *ngIf="preview.image" [src]="preview.image" [alt]="preview.name">
+            <pre *ngIf="!preview.image" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ preview.text }}</pre>
+            <ion-button fill="clear" (click)="closeAttachmentPreview()">{{ 'core.close' | translate }}</ion-button>
+        </section>
+        <ng-container *ngIf="app.outcomemessage">
+            <h3>{{ 'plugin.enrol_gapply.outcomemessage' | translate }}</h3>
+            <p style="white-space: pre-wrap; overflow-wrap: anywhere">{{ app.outcomemessage }}</p>
+        </ng-container>
+
+        <section *ngIf="managerCanApprove(app)" aria-labelledby="gapply-manager-approval">
+            <h3 id="gapply-manager-approval">{{ 'plugin.enrol_gapply.approveapplication' | translate }}</h3>
+            <p *ngIf="app.rolename">{{ 'plugin.enrol_gapply.defaultrole' | translate }}: {{ app.rolename }}</p>
+            <p *ngIf="!app.rolename">{{ 'plugin.enrol_gapply.appmanagerdefaultroleunavailable' | translate }}</p>
+            <p>{{ 'plugin.enrol_gapply.enrolstartdate' | translate }}:
+                {{ app.timestart ? (app.timestart * 1000 | coreFormatDate) : ('plugin.enrol_gapply.appmanagernodate' | translate) }}
+            </p>
+            <p>{{ 'plugin.enrol_gapply.enrolenddate' | translate }}:
+                {{ app.timeend ? (app.timeend * 1000 | coreFormatDate) : ('plugin.enrol_gapply.appmanagernodate' | translate) }}
+            </p>
+            <ion-item *ngIf="app.roles.length">
+                <ion-label>{{ 'plugin.enrol_gapply.assignrole' | translate }}</ion-label>
+                <ion-select [(ngModel)]="approvalRoleId" [disabled]="savingApplication || confirmApprove"
+                    [attr.aria-label]="'plugin.enrol_gapply.assignrole' | translate"
+                    [cancelText]="'core.cancel' | translate" [okText]="'core.ok' | translate">
+                    <ion-select-option *ngIf="app.rolename" [value]="0">
+                        {{ 'plugin.enrol_gapply.defaultrole' | translate }}: {{ app.rolename }}
+                    </ion-select-option>
+                    <ion-select-option *ngFor="let role of app.roles" [value]="role.id">{{ role.name }}</ion-select-option>
+                </ion-select>
+            </ion-item>
+            <ion-item *ngIf="app.groups.length">
+                <ion-label>{{ 'plugin.enrol_gapply.assigngroups' | translate }}</ion-label>
+                <ion-select [multiple]="true" [(ngModel)]="approvalGroups" [disabled]="savingApplication || confirmApprove"
+                    [attr.aria-label]="'plugin.enrol_gapply.assigngroups' | translate"
+                    [cancelText]="'core.cancel' | translate" [okText]="'core.ok' | translate">
+                    <ion-select-option *ngFor="let group of app.groups" [value]="group.id">{{ group.name }}</ion-select-option>
+                </ion-select>
+            </ion-item>
+            <ion-item>
+                <ion-label position="stacked">{{ 'plugin.enrol_gapply.outcomemessage' | translate }}</ion-label>
+                <ion-textarea [(ngModel)]="approvalMessage" maxlength="4000" [disabled]="savingApplication || confirmApprove"
+                    [attr.aria-label]="'plugin.enrol_gapply.outcomemessage' | translate">
+                </ion-textarea>
+            </ion-item>
+            <ion-button *ngIf="!confirmApprove" (click)="beginManagerApproval()" expand="block"
+                [disabled]="savingApplication || !managerRoleSelected(app)">
+                {{ 'plugin.enrol_gapply.approveapplication' | translate }}
+            </ion-button>
+            <ng-container *ngIf="confirmApprove">
+                <p role="status">{{ 'plugin.enrol_gapply.areyousureyouwanttoapprove' | translate }}</p>
+                <ion-button (click)="approveManagerApplication()" [disabled]="savingApplication">
+                    {{ 'plugin.enrol_gapply.approveapplication' | translate }}
+                </ion-button>
+                <ion-button fill="clear" (click)="confirmApprove = false" [disabled]="savingApplication">
+                    {{ 'core.cancel' | translate }}
+                </ion-button>
+            </ng-container>
+        </section>
+    </ng-container>
+
+    <ion-button *ngIf="!loadingApplication" expand="block" fill="clear" (click)="loadManagerPage()" [disabled]="savingApplication">
+        {{ 'core.refresh' | translate }}
+    </ion-button>
+    <ion-button *ngIf="managerDetail && !loadingApplication" expand="block" fill="clear" (click)="openManagerQueue()"
+        [disabled]="savingApplication">
+        {{ 'plugin.enrol_gapply.appmanagerlist' | translate }}
+    </ion-button>
+</div>
