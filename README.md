@@ -21,6 +21,14 @@ Alternatively, you can run
 
 to complete the installation from the command line.
 
+## Moodle App ##
+
+Applicants can apply, follow their application and withdraw it in the Moodle App, version 4.3
+or later. Enable mobile web services in _Site administration > Mobile app > Mobile settings_.
+Applicants then start from _Enrol me in this course_ on the course page in the app.
+
+Managing applications is only available on the website.
+
 ## API ##
 
 The plugin offers web service functions that return JSON, for systems that need to

@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.5] - 2026-12-17
+- Added Moodle App support for applicants. In the app, they can apply with text and attachments, see why they can't apply yet, follow the status of their application with its outcome message and files, and withdraw it where the course allows it. Needs version 4.3 of the app or later, and mobile web services enabled on the site.
+- Withdrawing an application is now refused by the server when the course doesn't allow it or the application has been approved or rejected. Only the button was hidden before.
+- Fixed two applications being created when the form is submitted twice at the same time.
+
 ## [2.4] - 2026-12-11
 - Added events for the application lifecycle, so other plugins and integrations can react to status changes: `application_submitted`, `application_approved`, `application_rejected`, `application_waitlisted`, `application_withdrawn` and `application_deleted`. Each event carries the enrolment instance and the application status; status changes also carry the previous status, approvals carry the role, enrolment dates and groups, and deletions carry the reason (`manual`, `unenrolled` or `instancedeleted`). No event is triggered when the status does not change.
 - Added web service functions that return JSON for integrations: `enrol_gapply_list_applications` lists applications for a course, an enrolment instance or the whole site, with status, user and time filters, paging, and polling by `modifiedsince`; `enrol_gapply_get_application` returns one application with its text, outcome message (with its tags filled in, as the applicant sees it) and files. Both include the applicant's actual enrolment and the identity fields the caller may see. A disabled-by-default **Enrollment application API** service bundles them for token access. See the README.

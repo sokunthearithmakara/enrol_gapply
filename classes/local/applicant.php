@@ -17,6 +17,8 @@
 namespace enrol_gapply\local;
 
 use context_course;
+use context_user;
+use core_form\filetypes_util;
 use enrol_gapply\event\application_submitted;
 use enrol_gapply\event\application_withdrawn;
 use moodle_exception;
@@ -35,6 +37,41 @@ use stdClass;
 class applicant {
     /** @var int Seconds to wait for another request of the same applicant to finish. */
     private const LOCK_TIMEOUT = 10;
+
+    /**
+     * Get an instance the current user may apply through, under the same conditions as the enrolment page.
+     *
+     * @param int $instanceid Enrol instance id.
+     * @return stdClass Enrol instance.
+     * @throws moodle_exception If the user can't see the course, or the instance is not in use.
+     */
+    public static function get_instance(int $instanceid): stdClass {
+        global $DB;
+
+        if (!isloggedin() || isguestuser()) {
+            throw new moodle_exception('noguestaccess', 'enrol');
+        }
+
+        $instance = enrol_is_enabled('gapply') ? $DB->get_record('enrol', [
+            'id' => $instanceid,
+            'enrol' => 'gapply',
+            'status' => ENROL_INSTANCE_ENABLED,
+        ]) : false;
+        if (!$instance) {
+            throw new moodle_exception('cannotenrol', 'enrol_gapply');
+        }
+
+        $course = get_course($instance->courseid);
+        $context = context_course::instance($course->id);
+        if (
+            (!$course->visible && !has_capability('moodle/course:viewhiddencourses', $context))
+            || (!\core_course_category::can_view_course_info($course) && !is_enrolled($context, null, '', true))
+        ) {
+            throw new moodle_exception('coursehidden');
+        }
+
+        return $instance;
+    }
 
     /**
      * Get the current user's application.
@@ -187,6 +224,79 @@ class applicant {
      */
     public static function can_withdraw(stdClass $instance, stdClass $application): bool {
         return $instance->customchar3 == 1 && in_array($application->status, ['new', 'waitlisted'], true);
+    }
+
+    /**
+     * Get what the instance asks for in an application.
+     *
+     * @param stdClass $instance Enrol instance.
+     * @return array showtext, requiretext, showfiles and requirefiles as booleans; maxfiles and maxbytes, -1 for no
+     *      limit; and filetypes as set by the teacher, empty for any.
+     */
+    public static function get_requirements(stdClass $instance): array {
+        global $CFG;
+
+        $context = context_course::instance($instance->courseid);
+        return [
+            'showtext' => $instance->customint1 == 1 || $instance->customint3 == 1,
+            'requiretext' => $instance->customint1 == 1,
+            'showfiles' => $instance->customint2 == 1 || $instance->customint4 == 1,
+            'requirefiles' => $instance->customint2 == 1,
+            'maxfiles' => (int) $instance->customint5 ?: -1,
+            'maxbytes' => (int) get_user_max_upload_file_size($context, $CFG->maxbytes, (int) $instance->customint6),
+            'filetypes' => trim($instance->customtext2 ?? ''),
+        ];
+    }
+
+    /**
+     * Check an application against what the instance asks for, when it doesn't come from the enrolment form.
+     *
+     * @param stdClass $instance Enrol instance.
+     * @param string $text Application text, in HTML.
+     * @param int $draftitemid Draft area with the attachments, 0 for none.
+     * @throws moodle_exception If something is missing or not allowed.
+     */
+    public static function validate(stdClass $instance, string $text, int $draftitemid): void {
+        global $USER;
+
+        $requirements = self::get_requirements($instance);
+        if ($requirements['requiretext'] && html_is_blank(str_replace(['&nbsp;', "\xc2\xa0"], ' ', $text))) {
+            throw new moodle_exception('missingapplicationtext', 'enrol_gapply');
+        }
+        if (!$requirements['showfiles']) {
+            return;
+        }
+
+        $files = $draftitemid ? get_file_storage()->get_area_files(
+            context_user::instance($USER->id)->id,
+            'user',
+            'draft',
+            $draftitemid,
+            'id',
+            false
+        ) : [];
+        if (!$files && ($requirements['requirefiles'] || $draftitemid)) {
+            throw new moodle_exception('missingapplicationfile', 'enrol_gapply');
+        }
+        if ($requirements['maxfiles'] !== -1 && count($files) > $requirements['maxfiles']) {
+            throw new moodle_exception('err_maxfiles', 'form', '', $requirements['maxfiles']);
+        }
+
+        $util = new filetypes_util();
+        foreach ($files as $file) {
+            if ($requirements['maxbytes'] > 0 && $file->get_filesize() > $requirements['maxbytes']) {
+                throw new moodle_exception('maxbytesfile', 'error', '', (object) [
+                    'file' => $file->get_filename(),
+                    'size' => display_size($requirements['maxbytes']),
+                ]);
+            }
+            if (!$util->is_allowed_file_type($file->get_filename(), $requirements['filetypes'])) {
+                throw new moodle_exception('err_wrongfileextension', 'form', '', (object) [
+                    'wrongfiles' => $file->get_filename(),
+                    'allowlist' => $requirements['filetypes'],
+                ]);
+            }
+        }
     }
 
     /**

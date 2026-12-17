@@ -410,6 +410,25 @@ class enrol_gapply_plugin extends enrol_plugin {
     }
 
     /**
+     * Return information about the instance, for the Moodle App.
+     *
+     * The status says whether to offer the method, not whether the user can apply now: the page it leads to also
+     * explains why they can't, or shows the application they already have.
+     *
+     * @param stdClass $instance Enrollment instance.
+     * @return stdClass
+     */
+    public function get_enrol_info(stdClass $instance) {
+        return (object) [
+            'id' => $instance->id,
+            'courseid' => $instance->courseid,
+            'type' => $this->get_name(),
+            'name' => $this->get_instance_name($instance),
+            'status' => !isguestuser(),
+        ];
+    }
+
+    /**
      * Return UI for enrollment form.
      * @param stdClass $instance Enrollment instance.
      * @return string.

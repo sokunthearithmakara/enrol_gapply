@@ -1,0 +1,130 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template enrol_gapply/mobile_application
+
+    Application page for the Moodle App. The app compiles it, so never print user content here: it is read from
+    CONTENT_OTHERDATA, see \enrol_gapply\output\mobile::application_view().
+
+    Example context (json):
+    {}
+}}
+{{=<% %>=}}
+<ng-container *ngIf="CONTENT_OTHERDATA.data as data">
+    <ion-card *ngIf="data.message" class="core-{{data.color}}-card">
+        <ion-item class="ion-text-wrap">
+            <ion-label>
+                <core-format-text [text]="data.message" [filter]="false"></core-format-text>
+                <ul *ngIf="data.missingfields.length">
+                    <li *ngFor="let field of data.missingfields">{{ field }}</li>
+                </ul>
+            </ion-label>
+        </ion-item>
+    </ion-card>
+
+    <div *ngIf="data.profileurl" class="ion-padding">
+        <ion-button class="ion-no-margin" expand="block" core-link [href]="data.profileurl">
+            {{ 'plugin.enrol_gapply.editmyprofile' | translate }}
+        </ion-button>
+    </div>
+    <div *ngIf="data.enrolled" class="ion-padding">
+        <ion-button class="ion-no-margin" expand="block" core-link capture="true" [href]="data.courseurl">
+            {{ 'plugin.enrol_gapply.viewcourse' | translate }}
+        </ion-button>
+    </div>
+
+    <ng-container *ngIf="data.application as application">
+        <ion-item *ngIf="application.outcomemessage" class="ion-text-wrap">
+            <ion-label>
+                <p class="item-heading">{{ 'plugin.enrol_gapply.outcomemessage' | translate }}</p>
+                <core-format-text [text]="application.outcomemessage" [filter]="false"></core-format-text>
+            </ion-label>
+        </ion-item>
+        <ion-item class="ion-text-wrap">
+            <ion-label>
+                <p class="item-heading">{{ 'plugin.enrol_gapply.applicationdetails' | translate }}</p>
+                <p>{{ 'plugin.enrol_gapply.applicationid' | translate }}: {{ application.id }}</p>
+                <core-format-text *ngIf="application.text" [text]="application.text" [filter]="false"></core-format-text>
+            </ion-label>
+        </ion-item>
+        <core-file *ngFor="let file of application.files" [file]="file" component="enrol_gapply"
+            [componentId]="application.id"></core-file>
+
+        <ng-container *ngIf="application.canwithdraw">
+            <ion-item class="ion-text-wrap" lines="none">
+                <ion-label>
+                    <p class="item-heading">{{ 'plugin.enrol_gapply.withdrawalreason' | translate }}</p>
+                </ion-label>
+            </ion-item>
+            <ion-item lines="none">
+                <ion-textarea [(ngModel)]="reason"
+                    [attr.aria-label]="'plugin.enrol_gapply.withdrawalreason' | translate"></ion-textarea>
+            </ion-item>
+            <div class="ion-padding">
+                <ion-button class="ion-no-margin" expand="block" color="danger" core-site-plugins-call-ws
+                    name="enrol_gapply_withdraw" (onSuccess)="reason = ''"
+                    [params]="{instanceid: data.instanceid, reason: reason}"
+                    [preSets]="{getFromCache: false, saveToCache: false, emergencyCache: false}"
+                    [confirmMessage]="'plugin.enrol_gapply.withdrawapplicationconfirm' | translate"
+                    [successMessage]="'plugin.enrol_gapply.withdrawalsuccess' | translate" refreshOnSuccess="true">
+                    {{ 'plugin.enrol_gapply.withdrawmyapplication' | translate }}
+                </ion-button>
+            </div>
+        </ng-container>
+    </ng-container>
+
+    <ng-container *ngIf="data.form as form">
+        <ion-item class="ion-text-wrap">
+            <ion-label>
+                <core-format-text *ngIf="form.instructions" [text]="form.instructions" [filter]="false"></core-format-text>
+                <core-format-text *ngIf="form.deadline" [text]="form.deadline" [filter]="false"></core-format-text>
+                <p>
+                    {{ 'plugin.enrol_gapply.availableseats' | translate }}:
+                    <strong *ngIf="form.seats !== null">{{ form.seats }}</strong>
+                    <strong *ngIf="form.seats === null">{{ 'plugin.enrol_gapply.unlimitedseats' | translate }}</strong>
+                </p>
+            </ion-label>
+        </ion-item>
+        <ng-container *ngIf="form.showtext">
+            <ion-item class="ion-text-wrap" lines="none">
+                <ion-label>
+                    <p class="item-heading">
+                        <span [core-mark-required]="form.requiretext">{{ 'plugin.enrol_gapply.applicationtext' | translate }}</span>
+                    </p>
+                </ion-label>
+            </ion-item>
+            <ion-item lines="none">
+                <core-rich-text-editor [control]="textControl" name="applytext" [autoSave]="false"
+                    [placeholder]="'plugin.enrol_gapply.applicationtext' | translate"></core-rich-text-editor>
+            </ion-item>
+        </ng-container>
+        <core-attachments *ngIf="form.showfiles" [files]="files" [maxSize]="form.maxbytes" [maxSubmissions]="form.maxfiles"
+            [acceptedTypes]="form.filetypes" [required]="form.requirefiles" component="enrol_gapply"
+            [componentId]="data.instanceid"></core-attachments>
+        <ion-card *ngIf="error" class="core-danger-card" role="alert">
+            <ion-item class="ion-text-wrap">
+                <ion-label>{{ error }}</ion-label>
+            </ion-item>
+        </ion-card>
+        <div class="ion-padding">
+            <ion-button class="ion-no-margin" expand="block" (click)="apply()" [disabled]="sending">
+                <ion-spinner *ngIf="sending" slot="start" aria-hidden="true"></ion-spinner>
+                {{ 'plugin.enrol_gapply.apply' | translate }}
+            </ion-button>
+        </div>
+    </ng-container>
+</ng-container>

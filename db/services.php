@@ -132,6 +132,18 @@ $functions = [
         'type'        => 'read',
         'capabilities' => 'enrol/gapply:manage',
     ],
+    'enrol_gapply_apply' => [
+        'classname'   => 'enrol_gapply\external\apply',
+        'description' => 'Submit an application of the current user.',
+        'type'        => 'write',
+        'services'    => [MOODLE_OFFICIAL_MOBILE_SERVICE],
+    ],
+    'enrol_gapply_withdraw' => [
+        'classname'   => 'enrol_gapply\external\withdraw',
+        'description' => 'Withdraw the application of the current user.',
+        'type'        => 'write',
+        'services'    => [MOODLE_OFFICIAL_MOBILE_SERVICE],
+    ],
 ];
 
 $services = [
