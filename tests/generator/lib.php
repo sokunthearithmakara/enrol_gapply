@@ -65,4 +65,35 @@ class enrol_gapply_generator extends component_generator_base {
         $id = $DB->insert_record('enrol_gapply', (object) $record);
         return $DB->get_record('enrol_gapply', ['id' => $id], '*', MUST_EXIST);
     }
+
+    /**
+     * Create a draft area with one file, as an upload does.
+     *
+     * @param stdClass $user Who uploads it.
+     * @param string $filename File name.
+     * @param string $content File content.
+     * @param int|null $draftitemid Draft area to add the file to, null for a new one.
+     * @return int The draft item id.
+     */
+    public function create_draft_file(
+        stdClass $user,
+        string $filename,
+        string $content = 'content',
+        ?int $draftitemid = null
+    ): int {
+        global $CFG;
+        require_once($CFG->libdir . '/filelib.php');
+
+        $draftitemid = $draftitemid ?? file_get_unused_draft_itemid();
+        get_file_storage()->create_file_from_string([
+            'contextid' => context_user::instance($user->id)->id,
+            'component' => 'user',
+            'filearea' => 'draft',
+            'itemid' => $draftitemid,
+            'filepath' => '/',
+            'filename' => $filename,
+            'userid' => $user->id,
+        ], $content);
+        return $draftitemid;
+    }
 }

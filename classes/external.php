@@ -38,6 +38,7 @@ use external_single_structure;
 use external_value;
 use external_format_value;
 use context_course;
+use enrol_gapply\local\applicant;
 use stdClass;
 use moodle_url;
 use html_writer;
@@ -105,18 +106,18 @@ class external extends external_api {
         $context = context_course::instance($instance->courseid);
         if ($params['action'] === 'withdraw') {
             self::validate_context(\context_system::instance());
-        } else {
-            self::validate_context($context);
+            applicant::withdraw($instance, $params['reason']);
+            return true;
         }
 
-        if (!has_capability('enrol/gapply:manage', $context) && $params['action'] !== 'withdraw') {
+        self::validate_context($context);
+        if (!has_capability('enrol/gapply:manage', $context)) {
             throw new \moodle_exception('nopermissions', 'error', '', 'manage applications');
         }
 
         $enrol = enrol_get_plugin('gapply');
         $course = get_course($instance->courseid);
         $sendnotificationinrecipientlang = get_config('enrol_gapply', 'sendnotificationinrecipientlang');
-        $fs = get_file_storage();
         $currentlang = current_language();
 
         switch ($params['action']) {
@@ -286,53 +287,6 @@ class external extends external_api {
                     $inparams,
                     \enrol_gapply\event\application_deleted::REASON_MANUAL
                 );
-                break;
-            case 'withdraw':
-                $records = $DB->get_records('enrol_gapply', ['instance' => $instance->id, 'userid' => $USER->id]);
-                $transaction = $DB->start_delegated_transaction();
-                if ($records) {
-                    $coursecontacts = $enrol->get_application_notification_recipients($instance, $context);
-
-                    if ($coursecontacts) {
-                        $reason = trim($params['reason']);
-                        if (empty($reason)) {
-                            $reason = get_string('notprovided', 'enrol_gapply');
-                        }
-                        $msg = new stdClass();
-                        $msg->subject = get_string('applicationwithdrawn', 'enrol_gapply');
-                        $msg->text = get_string('applicationwithdrawntext', 'enrol_gapply', (object)[
-                            'coursefullname' => format_string($course->fullname),
-                            'username' => fullname($USER),
-                            'reason' => $reason,
-                        ]);
-                        $msg->contexturl = new moodle_url('/enrol/gapply/manage.php', ['id' => $instance->id]);
-                        $msg->contexturlname = get_string('manageapplications', 'enrol_gapply');
-
-                        $currentlang = current_language();
-                        foreach ($coursecontacts as $contact) {
-                            if ($sendnotificationinrecipientlang) {
-                                $SESSION->lang = $contact->lang;
-                                $msg->subject = get_string('applicationwithdrawn', 'enrol_gapply');
-                                $msg->text = get_string('applicationwithdrawntext', 'enrol_gapply', (object)[
-                                    'coursefullname' => format_string($course->fullname),
-                                    'username' => fullname($USER),
-                                    'reason' => $reason,
-                                ]);
-                            }
-
-                            $enrol->send_notification($contact, $USER, $msg);
-                        }
-                        $SESSION->lang = $currentlang;
-                    }
-                }
-                foreach ($records as $record) {
-                    $fs->delete_area_files($context->id, 'enrol_gapply', 'applyfile', $record->id);
-                }
-                $DB->delete_records('enrol_gapply', ['instance' => $instance->id, 'userid' => $USER->id]);
-                foreach ($records as $record) {
-                    \enrol_gapply\event\application_withdrawn::create_from_application($record, $context)->trigger();
-                }
-                $transaction->allow_commit();
                 break;
         }
 

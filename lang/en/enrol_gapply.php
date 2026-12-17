@@ -80,6 +80,7 @@ $string['cancel'] = 'Cancel';
 $string['cannotenrol'] = 'You cannot enroll in this course.';
 $string['cannotopenfile'] = 'Unable to display file. Download instead.';
 $string['cannotopenpdffile'] = 'Unable to display the PDF file on this device. Download instead.';
+$string['cannotwithdraw'] = 'You cannot withdraw this application.';
 $string['close'] = 'Close';
 $string['confirmcreation'] = 'Confirm creation';
 $string['create'] = 'Create';

@@ -249,6 +249,7 @@ final class events_test extends \advanced_testcase {
     public function test_withdrawn(): void {
         global $DB;
 
+        $DB->set_field('enrol', 'customchar3', 1, ['id' => $this->instance->id]);
         $student = $this->getDataGenerator()->create_user();
         $application = $this->generator->create_application(['instance' => $this->instance->id, 'userid' => $student->id]);
 

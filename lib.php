@@ -22,6 +22,8 @@
  * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use enrol_gapply\local\applicant;
+
 // The base class 'enrol_plugin' can be found at lib/enrollib.php. Override
 // methods as necessary.
 
@@ -413,48 +415,27 @@ class enrol_gapply_plugin extends enrol_plugin {
      * @return string.
      */
     public function enrol_page_hook(stdClass $instance) {
-        global $CFG, $OUTPUT, $DB, $USER, $PAGE, $SESSION;
+        global $CFG, $OUTPUT, $USER, $PAGE;
 
         if (isguestuser()) {
             // Can not enrol guest!
             return null;
         }
 
-        // Get record from enrol_gapply table.
-        $record = $DB->get_record('enrol_gapply', ['instance' => $instance->id, 'userid' => $USER->id]);
+        // Show the application if the user already has one.
+        $record = applicant::get_application($instance);
         if ($record) {
-            $recordcontext = [];
-            $recordcontext['id'] = $record->id;
-            $recordcontext['instance'] = $instance->id;
-            $timeapplied = userdate($record->timecreated);
-            $recordcontext['time'] = $timeapplied;
-
-            if ($record->status == 'new') {
-                $recordcontext['new'] = true;
-            } else if ($record->status == 'waitlisted') {
-                $recordcontext['waitlisted'] = true;
-            } else if ($record->status == 'rejected') {
-                $recordcontext['rejected'] = true;
-            } else if ($record->status == 'approved') {
-                $enrolment = $DB->get_record('user_enrolments', ['enrolid' => $instance->id, 'userid' => $USER->id]);
-
-                if ($enrolment) {
-                    if ($enrolment->status == ENROL_USER_ACTIVE && $enrolment->timestart >= time() && $enrolment->timestart != 0) {
-                        $recordcontext['approved'] = true;
-                        $recordcontext['enrolmentstart'] = userdate($enrolment->timestart);
-                    } else if (
-                        $enrolment->status == ENROL_USER_ACTIVE
-                        && $enrolment->timeend < time()
-                        && $enrolment->timeend != 0
-                    ) {
-                        $recordcontext['expired'] = true;
-                        $recordcontext['enrolmentend'] = userdate($enrolment->timeend);
-                    } else if ($enrolment->status == ENROL_USER_SUSPENDED) {
-                        $recordcontext['suspended'] = true;
-                    }
-                } else {
-                    $recordcontext['noenrolment'] = true;
-                }
+            [$status, $statustime] = applicant::get_status($instance, $record);
+            $recordcontext = [
+                'id' => $record->id,
+                'instance' => $instance->id,
+                'time' => userdate($record->timecreated),
+                $status => true,
+            ];
+            if ($status === 'approved') {
+                $recordcontext['enrolmentstart'] = userdate($statustime);
+            } else if ($status === 'expired') {
+                $recordcontext['enrolmentend'] = userdate($statustime);
             }
 
             $fs = get_file_storage();
@@ -502,7 +483,7 @@ class enrol_gapply_plugin extends enrol_plugin {
                 $recordcontext['hasapplication'] = true;
             }
 
-            if ($instance->customchar3 == 1 && ($record->status == 'new' || $record->status == 'waitlisted')) {
+            if (applicant::can_withdraw($instance, $record)) {
                 $recordcontext['allowwithdrawal'] = true;
             }
 
@@ -549,118 +530,15 @@ class enrol_gapply_plugin extends enrol_plugin {
             return $return;
         }
 
-        // Check seats availability.
-        $enrolledusers = count_enrolled_users(context_course::instance($instance->courseid), 'mod/assign:submit');
-        $availableseats = $instance->customchar1;
-        $allowoverenrol = $instance->customchar2;
-        if ($availableseats > 0 && $enrolledusers >= $availableseats && !$allowoverenrol) {
-            return $OUTPUT->render_from_template(
-                'enrol_gapply/status',
-                [
-                    'full' => true,
-                    'availableseats' => $availableseats,
-                ]
-            );
-        }
-
-        if ($instance->customint7 > 0 && $instance->customint7 > time()) {
-            return $OUTPUT->render_from_template(
-                'enrol_gapply/status',
-                [
-                    'notavailableyet' => true,
-                    'time' => get_string('notavailableyet', 'enrol_gapply', userdate($instance->customint7)),
-                ]
-            );
-        }
-
-        if ($instance->customint8 > 0 && $instance->customint8 < time()) {
-            return $OUTPUT->render_from_template(
-                'enrol_gapply/status',
-                [
-                    'notavailableanymore' => true,
-                    'time' => get_string(
-                        'notavailableanymore',
-                        'enrol_gapply',
-                        userdate($instance->customint8)
-                    ),
-                ]
-            );
-        }
-
-        // Check if the user meets profile field requirements.
-        // Get the profilefields and loop through each one (if any) to see if the current user's profile field isn't empty.
-
-        if (!empty($instance->customtext3)) {
-            require_once($CFG->dirroot . '/user/profile/lib.php');
-            $profilefields = explode(",", $instance->customtext3);
-
-            $corefields = [];
-            $customfields = [];
-            $missingfields = [];
-
-            $profiledata = profile_user_record($USER->id);
-            $fields = profile_get_custom_fields();
-
-            // Filter fields that don't have "profile_field_" in them.
-            foreach ($profilefields as $profilefield) {
-                // Handle custom fields.
-                if (strpos($profilefield, "profile_field_") !== false) {
-                    $customfields[] = $profilefield;
-                    $profilefield = str_replace("profile_field_", "", $profilefield);
-                    // Get data type of custom field. If it's a checkbox, then we need to get the value differently.
-                    $profilefielda = array_filter($fields, function ($var) use ($profilefield) {
-                        return $var->shortname == $profilefield;
-                    });
-                    if (!empty($profilefielda)) {
-                        $profilefielda = array_values($profilefielda)[0];
-                        if ($profilefielda->datatype == "checkbox") {
-                            $profilefieldvalue = $profiledata->$profilefield == 1 ?? '';
-                        } else {
-                            $profilefieldvalue = $profiledata->$profilefield;
-                        }
-                        if (empty($profilefieldvalue)) {
-                            $missingfields[] = format_text($profilefielda->name, FORMAT_HTML);
-                        }
-                    }
-                } else {
-                    $corefields[] = $profilefield;
-                    if ($profilefield == 'picture' && $USER->$profilefield == 0) {
-                        $missingfields[] = get_string($profilefield);
-                    } else if (empty($USER->$profilefield)) {
-                        $missingfields[] = get_string($profilefield);
-                    }
-                }
+        $block = applicant::get_block_reason($instance);
+        if ($block) {
+            $data = [$block['reason'] => true, 'time' => $block['message'], 'availableseats' => $instance->customchar1];
+            if ($block['fields']) {
+                $data['hasfields'] = true;
+                $data['fields'] = array_map(fn($name) => ['name' => $name], $block['fields']);
+                $data['editprofile'] = new moodle_url('/user/edit.php', ['id' => $USER->id, 'returnto' => $PAGE->url]);
             }
-
-            if (!empty($missingfields)) {
-                $profilerequirement = false;
-            } else {
-                $profilerequirement = true;
-            }
-
-            // Create a list of required fields.
-            if (!$profilerequirement) {
-                $contextdata = [];
-
-                if (count($missingfields) >= 1) {
-                    $contextdata['editprofile'] = new moodle_url(
-                        "/user/edit.php",
-                        ["id" => $USER->id, 'returnto' => $PAGE->url]
-                    );
-                }
-
-                $contextdata['hasfields'] = true;
-                $fields = [];
-                foreach ($missingfields as $missingfield) {
-                    $field = [];
-                    $field['name'] = $missingfield;
-                    $fields[] = $field;
-                }
-                $contextdata['fields'] = $fields;
-                $contextdata['notready'] = true;
-
-                return $OUTPUT->render_from_template('enrol_gapply/status', $contextdata);
-            }
+            return $OUTPUT->render_from_template('enrol_gapply/status', $data);
         }
 
         require_once($CFG->dirroot . '/enrol/gapply/enrol_form.php');
@@ -669,74 +547,7 @@ class enrol_gapply_plugin extends enrol_plugin {
         if ($mform->is_cancelled()) {
             return false;
         } else if ($data = $mform->get_data()) {
-            $data->userid = $USER->id;
-            $data->courseid = $instance->courseid;
-            $data->instance = $instance->id;
-            $data->applytext = isset($data->applytext) ? $data->applytext['text'] : '';
-            $data->format = 1;
-            $data->status = 'new';
-            $data->usermodified = $data->userid;
-            $data->timemodified = time();
-            $data->timecreated = time();
-
-            $transaction = $DB->start_delegated_transaction();
-            $appid = $DB->insert_record('enrol_gapply', $data);
-
-            $filecontext = context_course::instance($instance->courseid);
-
-            // Save files.
-            if (!empty($data->applyfile)) {
-                file_save_draft_area_files(
-                    $data->applyfile,
-                    $filecontext->id,
-                    'enrol_gapply',
-                    'applyfile',
-                    $appid,
-                    [
-                        'subdirs' => 0,
-                        'maxbytes' => $instance->customint6,
-                        'maxfiles' => $instance->customint5,
-                    ]
-                );
-            }
-
-            $application = $DB->get_record('enrol_gapply', ['id' => $appid], '*', MUST_EXIST);
-            \enrol_gapply\event\application_submitted::create_from_application($application, $filecontext)->trigger();
-            $transaction->allow_commit();
-
-            // Notify course contact (teachers) that a new application has been submitted.
-            $course = get_course($instance->courseid);
-            $coursecontacts = $this->get_application_notification_recipients($instance, $filecontext);
-            if ($coursecontacts) {
-                $message = new stdClass();
-                $message->subject = get_string('newapplicationfor', 'enrol_gapply', format_text($course->fullname, FORMAT_HTML));
-                $message->text = get_string('newapplicationtext', 'enrol_gapply', [
-                    'coursefullname' => format_text($course->fullname, FORMAT_HTML),
-                    'username' => fullname($USER),
-                ]);
-                $message->contexturl = new moodle_url('/enrol/gapply/manage.php', ['id' => $instance->id, 'aid' => $appid]);
-                $message->contexturlname = get_string('manageapplications', 'enrol_gapply');
-                $currentlang = current_language();
-                foreach ($coursecontacts as $coursecontact) {
-                    $preferredlang = $coursecontact->lang;
-                    if (get_config('enrol_gapply', 'sendnotificationinrecipientlang')) {
-                        $SESSION->lang = $preferredlang;
-                        $message->subject = get_string(
-                            'newapplicationfor',
-                            'enrol_gapply',
-                            format_text($course->fullname, FORMAT_HTML)
-                        );
-                        $message->text = get_string('newapplicationtext', 'enrol_gapply', [
-                            'coursefullname' => format_text($course->fullname, FORMAT_HTML),
-                            'username' => fullname($USER),
-                        ]);
-                        $message->contexturlname = get_string('manageapplications', 'enrol_gapply');
-                    }
-                    $this->send_notification($coursecontact, $USER, $message);
-                }
-                $SESSION->lang = $currentlang;
-            }
-
+            applicant::submit($instance, $data->applytext['text'] ?? '', (int) ($data->applyfile ?? 0));
             redirect(new moodle_url('/enrol/index.php', ['id' => $instance->courseid]));
         } else {
             $output = $mform->render();
